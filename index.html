@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>둘이 하는 밸런스 게임</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 장난스럽고 빠른, 둘이 마주 앉아 고르는 놀이
+   IDEA: 한가운데가 갈라진 카드, 왼쪽은 빨강 문, 오른쪽은 파랑 문
+   PICTURE: 화면을 반으로 가른 두 개의 큰 선택지 면, 고르면 두 사람의 이름표가 올라섬
+   COLOUR and TYPE: 코랄 #ff4d3d 대 블루 #2b5cff, 흰 바탕/밤엔 #12131a; Do Hyeon 제목 + Noto Sans KR 본문
+   LAYOUT: 상단 상태줄, 초대 띠, 가운데 두 면, 아래 결과와 궁합 막대 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#12131a);--ink:light-dark(#16171d,#f2f2f5);--mute:light-dark(#6b6d78,#9a9cab);--line:light-dark(#e7e7ec,#2a2c36);--a:#ff4d3d;--b:#2b5cff;--card:light-dark(#f6f6f8,#1b1c25)}
+@supports not (color:light-dark(#000,#fff)){:root{--bg:#fff;--ink:#16171d;--mute:#6b6d78;--line:#e7e7ec;--card:#f6f6f8}@media(prefers-color-scheme:dark){:root{--bg:#12131a;--ink:#f2f2f5;--mute:#9a9cab;--line:#2a2c36;--card:#1b1c25}}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Do Hyeon","Noto Sans KR",sans-serif;font-weight:400;line-height:1.05;text-wrap:balance}
+button,input{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible{outline:3px solid var(--b);outline-offset:2px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 max(4vw,16px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding-block:18px}
+.top h1{font-size:32px;margin:0}
+.who{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:4px 12px;border-radius:99px;background:var(--card);font-size:14px;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mute)}
+.dot.on{background:#1fbf6a}.dot.wait{background:#f2b200}
+.nick{width:9em;min-height:36px;padding:4px 12px;border:1px solid var(--line);border-radius:99px;background:var(--bg);font-size:16px}
+</style>
+<header class="wrap top">
+  <h1>밸런스 게임</h1>
+  <div class="who">
+    <input id="nick" class="nick" maxlength="10" placeholder="내 닉네임" aria-label="내 닉네임">
+    <span class="chip"><span class="dot" id="cdot"></span><span id="ctext">서버 연결 중…</span></span>
+  </div>
+</header>
+
+<style>
+.inv{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;margin-bottom:16px}
+.box{background:var(--card);border-radius:18px;padding:14px 18px}
+.box h2{font-size:22px;margin:0 0 6px}
+.box p{margin:0 0 10px;font-size:14px;color:var(--mute)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.code{font:30px "Do Hyeon",sans-serif;letter-spacing:.08em}
+.url{flex:1 1 220px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn{min-height:44px;padding:0 18px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:800;cursor:pointer;white-space:nowrap}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.inp{width:8em;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:16px;text-transform:uppercase}
+.err{color:var(--a);font-size:14px;margin-top:8px;min-height:1em}
+.inv.hide{display:none}
+@media(max-width:600px){.inv{grid-template-columns:1fr}}
+</style>
+<section class="wrap inv" id="inv">
+  <div class="box">
+    <h2>친구 초대하기</h2>
+    <p id="invhelp">아래 링크를 친구에게 보내세요. 친구가 열면 바로 연결돼요.</p>
+    <div class="row" id="linkrow"><span class="url" id="url">방 만드는 중…</span><button class="btn" id="copy">링크 복사</button></div>
+    <div class="row" style="margin-top:8px"><span style="font-size:14px;color:var(--mute)">방 코드</span><span class="code" id="code">····</span></div>
+  </div>
+  <div class="box">
+    <h2>코드로 들어가기</h2>
+    <p>친구가 알려 준 방 코드를 입력하세요.</p>
+    <form class="row" id="joinf"><input class="inp" id="jcode" maxlength="6" placeholder="ABCD" aria-label="방 코드" autocomplete="off"><button class="btn ghost">입장</button></form>
+    <div class="err" id="err"></div>
+    <button class="btn ghost" id="retry" hidden style="margin-top:8px">다시 시도</button>
+  </div>
+</section>
+
+<style>
+.round{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:8px 0 12px;color:var(--mute);font-size:15px}
+.round b{color:var(--ink)}
+.vs{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-radius:28px;overflow:hidden;min-height:clamp(300px,46vh,460px);box-shadow:0 18px 40px -24px rgba(0,0,0,.45)}
+.side{position:relative;border:0;cursor:pointer;color:#fff;padding:clamp(20px,4vw,44px);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:18px;transition:filter .2s}
+.side.a{background:linear-gradient(160deg,#ff6a4d,var(--a) 55%,#d8302a)}
+.side.b{background:linear-gradient(200deg,#4b7bff,var(--b) 55%,#1c3fc4)}
+.side:hover{filter:brightness(1.06)}
+.side:disabled{cursor:default}
+.side.dim{filter:saturate(.35) brightness(.8)}
+.side .big{font-size:clamp(26px,4.4vw,46px);text-shadow:0 2px 0 rgba(0,0,0,.12)}
+.side .tag{font-size:14px;font-weight:800;opacity:.85}
+.mid{position:absolute;left:50%;top:50%;translate:-50% -50%;width:72px;height:72px;border-radius:50%;background:var(--bg);color:var(--ink);display:grid;place-items:center;font:28px "Do Hyeon",sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25);pointer-events:none;z-index:2}
+.pins{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;min-height:44px}
+.pin{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:99px;background:rgba(255,255,255,.95);color:#16171d;font-weight:800;font-size:15px;animation:pop .35s cubic-bezier(.3,1.6,.5,1)}
+.pin.me{outline:3px solid #fff;outline-offset:2px}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+@media(max-width:600px){.vs{grid-template-columns:1fr;min-height:0}.side{min-height:190px}.mid{width:56px;height:56px;font-size:22px}}
+</style>
+<main class="wrap">
+  <div class="round"><span>질문 <b id="qn">1</b></span><span id="hint">마음이 더 가는 쪽을 누르세요</span></div>
+  <section class="vs" aria-label="선택지">
+    <button class="side a" id="sa"><span class="tag">A</span><span class="big" id="ta"></span><span class="pins" id="pa"></span></button>
+    <button class="side b" id="sb"><span class="tag">B</span><span class="big" id="tb"></span><span class="pins" id="pb"></span></button>
+    <div class="mid">VS</div>
+  </section>
+
+<style>
+.res{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;margin:18px 0 40px}
+.panel{background:var(--card);border-radius:22px;padding:20px 22px}
+.verdict{font-size:clamp(28px,4vw,40px);margin:0 0 6px}
+.verdict.same{color:#1fae62}.verdict.diff{color:var(--a)}
+.sub{color:var(--mute);margin:0 0 14px}
+.next{min-height:48px;padding:0 26px;border:0;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:800;cursor:pointer}
+.next:disabled{opacity:.35;cursor:default}
+.meter{height:16px;border-radius:99px;background:var(--line);overflow:hidden;margin:10px 0 8px}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--a),#ff8ac0,var(--b));transition:width .5s}
+.pct{font:44px "Do Hyeon",sans-serif;line-height:1}
+.log{list-style:none;margin:12px 0 0;padding:0;font-size:14px;color:var(--mute);max-height:150px;overflow:auto}
+.log li{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid var(--line)}
+.log li span:last-child{white-space:nowrap;font-weight:600}
+@media(max-width:600px){.res{grid-template-columns:1fr}}
+</style>
+  <section class="res">
+    <div class="panel">
+      <h2 class="verdict" id="verdict">골라 보세요</h2>
+      <p class="sub" id="vsub">둘 다 고르면 동시에 공개돼요.</p>
+      <button class="next" id="next" disabled>다음 질문 →</button>
+    </div>
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><span>우리 궁합</span><span class="pct" id="pct">–</span></div>
+      <div class="meter"><i id="bar"></i></div>
+      <div class="sub" id="cnt" style="margin:0">아직 같이 푼 질문이 없어요</div>
+      <ul class="log" id="log"></ul>
+    </div>
+  </section>
+</main>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+{
+const Q=[["평생 여름","평생 겨울"],["짜장면","짬뽕"],["과거로 가기","미래로 가기"],["투명인간 되기","하늘 날기"],["탕수육 부먹","탕수육 찍먹"],["민트초코 최고","민트초코는 치약"],["산","바다"],["고양이","강아지"],["아침형 인간","저녁형 인간"],["여행은 계획파","여행은 즉흥파"],["월급 2배, 주 6일 근무","지금 월급, 주 4일 근무"],["모든 언어 하기","모든 악기 연주하기"],["연락 자주 하는 친구","가끔 봐도 깊은 친구"],["유명하지만 가난","무명이지만 부자"],["영화관 가기","집에서 넷플릭스"],["마음 읽는 능력","미래 보는 능력"],["평생 유튜브 금지","평생 음악 금지"],["깜짝 선물","갖고 싶은 거 직접 고르기"],["다투면 바로 대화","시간 갖고 나중에 대화"],["비 오는 날 집콕","비 맞으며 산책"],["첫 데이트는 맛집","첫 데이트는 전시회"],["1년 해외 살기","1년 푹 쉬기"],["슬픈 영화","웃긴 영화"],["양념치킨","후라이드"],["일주일 말 못 하기","일주일 못 듣기"],["로또 1등 한 번","매달 300만 원 평생"],["요리 담당","설거지 담당"],["깔끔한 방","아늑하게 어질러진 방"],["노래 실력 만렙","춤 실력 만렙"],["카톡 답장 1분 안에","하루에 한 번 몰아서"],["여행 숙소 호텔","감성 숙소"],["순간이동","시간 멈추기"],["평생 떡볶이만","평생 피자만"],["깻잎 떼 주기 괜찮다","깻잎 떼 주기 안 된다"],["생일엔 큰 파티","생일엔 조용히 둘이"],["매일 1시간 일찍 일어나기","매일 1시간 늦게 자기"],["좋아하는 일, 적은 돈","싫은 일, 많은 돈"],["사진 찍는 사람","사진 찍히는 사람"],["치약 중간부터 짜기","치약 끝부터 짜기"],["놀이공원","캠핑"]];
+const PREFIX='balgame-2612-';
+const ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun2.l.google.com:19302','stun:stun.cloudflare.com:3478']},{urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'}],sdpSemantics:'unified-plan'};
+const ICEKO={new:'준비 중',checking:'경로 찾는 중',connected:'연결됨',completed:'연결됨',failed:'직접 연결 실패',disconnected:'끊김',closed:'닫힘'};
+let joinTimer=null,lastCode='';
+const $=id=>document.getElementById(id);
+const mulberry=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const order=seed=>{const r=mulberry(seed),a=Q.map((_,i)=>i);for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const newCode=()=>{const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<4;i++)s+=c[Math.floor(Math.random()*c.length)];return s};
+let nick='';try{nick=localStorage.getItem('bg-nick')||''}catch(e){}
+$('nick').value=nick;
+const S={seed:Math.floor(Math.random()*2**31),q:0,pick:null,hist:{},mate:null,conn:null,peer:null,code:'',status:'connecting'};
+const myName=()=>($('nick').value.trim()||'나').slice(0,10);
+const mateName=()=>{const n=S.mate&&S.mate.nick;return typeof n==='string'&&n.trim()?n.trim().slice(0,10):'친구'};
+const send=()=>{if(S.conn&&S.conn.open)try{S.conn.send({t:'st',nick:myName(),q:S.q,pick:S.pick})}catch(e){}};
+function matePick(){const p=S.mate&&S.mate.pick;return p&&typeof p==='object'&&p.q===S.q&&(p.v==='a'||p.v==='b')?p.v:null}
+function pin(name,me){const s=document.createElement('span');s.className='pin'+(me?' me':'');s.textContent=(me?'나 · ':'')+name;return s}
+const isWeb=/^https?:$/.test(location.protocol);
+function render(){
+  const pair=Q[order(S.seed)[S.q%Q.length]];
+  $('qn').textContent=S.q+1;$('ta').textContent=pair[0];$('tb').textContent=pair[1];
+  const mine=S.pick&&S.pick.q===S.q?S.pick.v:null,theirs=matePick(),solo=!S.mate;
+  const shown=solo?!!mine:!!(mine&&theirs);
+  if(shown&&!solo&&!S.hist[S.q])S.hist[S.q]={q:pair,m:mine,t:theirs};
+  $('pa').replaceChildren();$('pb').replaceChildren();
+  if(mine)$(mine==='a'?'pa':'pb').append(pin(myName(),true));
+  if(shown&&theirs)$(theirs==='a'?'pa':'pb').append(pin(mateName(),false));
+  $('sa').disabled=$('sb').disabled=shown;
+  $('sa').classList.toggle('dim',shown&&mine!=='a'&&theirs!=='a');
+  $('sb').classList.toggle('dim',shown&&mine!=='b'&&theirs!=='b');
+  $('sa').setAttribute('aria-pressed',mine==='a');$('sb').setAttribute('aria-pressed',mine==='b');
+  const v=$('verdict'),sub=$('vsub');v.className='verdict';
+  if(solo&&!mine){v.textContent='혼자 연습 중';sub.textContent='친구가 들어오면 처음부터 같이 시작해요.'}
+  else if(solo){v.textContent=(mine==='a'?pair[0]:pair[1])+' 선택!';sub.textContent='친구가 오면 동시에 공개돼요.'}
+  else if(!mine&&!theirs){v.textContent='골라 보세요';sub.textContent='둘 다 고르면 동시에 공개돼요.'}
+  else if(!mine){v.textContent=mateName()+' 님은 골랐어요';sub.textContent='이제 내 차례예요. 결과는 숨겨져 있어요.'}
+  else if(!theirs){v.textContent='기다리는 중…';sub.textContent=mateName()+' 님이 고민하고 있어요.'}
+  else if(mine===theirs){v.textContent='통했다!';v.classList.add('same');sub.textContent='둘 다 "'+(mine==='a'?pair[0]:pair[1])+'"을(를) 골랐어요.'}
+  else{v.textContent='갈렸다!';v.classList.add('diff');sub.textContent='왜 그걸 골랐는지 서로 물어보세요.'}
+  $('next').disabled=!shown;
+  $('hint').textContent=shown?'결과 공개!':'마음이 더 가는 쪽을 누르세요';
+  const h=Object.entries(S.hist).sort((x,y)=>y[0]-x[0]),n=h.length,same=h.filter(([,r])=>r.m===r.t).length;
+  $('pct').textContent=n?Math.round(same/n*100)+'%':'–';$('bar').style.width=(n?same/n*100:0)+'%';
+  $('cnt').textContent=n?n+'문제 중 '+same+'개가 같았어요':'아직 같이 푼 질문이 없어요';
+  $('log').replaceChildren(...h.slice(0,12).map(([,r])=>{const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('span');a.textContent=r.q[0]+' vs '+r.q[1];b.textContent=r.m===r.t?'⭕ 같음':'❌ 다름';li.append(a,b);return li}));
+  const st={connecting:['wait','서버 연결 중…'],hosting:['wait','친구 기다리는 중'],joining:['wait','방에 들어가는 중…'],paired:['on',mateName()+' 님과 연결됨'],lost:['','친구 연결 끊김'],offline:['','연결 실패']}[S.status];
+  $('cdot').className='dot '+st[0];$('ctext').textContent=st[1];
+  $('inv').classList.toggle('hide',S.status==='paired');
+  $('code').textContent=S.code||'····';
+  if(isWeb&&S.code){$('url').textContent=location.origin+location.pathname+'#'+S.code}
+}
+function choose(v){if(S.pick&&S.pick.q===S.q)return;S.pick={q:S.q,v};send();render()}
+$('sa').addEventListener('click',()=>choose('a'));
+$('sb').addEventListener('click',()=>choose('b'));
+$('next').addEventListener('click',()=>{S.q+=1;S.pick=null;send();render()});
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowLeft'||e.key==='1')choose('a');else if(e.key==='ArrowRight'||e.key==='2')choose('b');else if(e.key==='Enter'&&!$('next').disabled&&e.target===document.body)$('next').click()});
+$('nick').addEventListener('input',()=>{try{localStorage.setItem('bg-nick',$('nick').value)}catch(e){}send();render()});
+$('copy').addEventListener('click',async()=>{const t=isWeb?$('url').textContent:S.code;try{await navigator.clipboard.writeText(t);$('copy').textContent='복사됨!'}catch(e){const r=document.createRange();r.selectNodeContents($('url'));getSelection().removeAllRanges();getSelection().addRange(r);$('copy').textContent='선택됨 · Ctrl+C'}setTimeout(()=>$('copy').textContent='링크 복사',1600)});
+if(!isWeb){$('invhelp').textContent='파일로 열었기 때문에 링크 대신 방 코드를 친구에게 알려 주세요. 친구도 같은 파일을 열고 오른쪽에 코드를 입력하면 돼요.';$('url').textContent='링크는 웹에 올렸을 때만 생겨요';$('copy').textContent='코드 복사'}
+
+function wire(conn,asHost){
+  conn.on('open',()=>{
+    if(S.conn&&S.conn!==conn&&S.conn.open){try{conn.send({t:'full'})}catch(e){}setTimeout(()=>conn.close(),300);return}
+    S.conn=conn;S.status='paired';S.q=0;S.pick=null;S.hist={};S.mate={};
+    if(asHost)conn.send({t:'init',seed:S.seed});
+    send();render();
+  });
+  conn.on('data',d=>{
+    if(!d||typeof d!=='object'||conn!==S.conn&&d.t!=='full')return;
+    if(d.t==='full'){$('err').textContent='이미 두 명이 플레이 중인 방이에요.';return}
+    if(d.t==='init'&&typeof d.seed==='number'){S.seed=d.seed>>>0;S.q=0;S.pick=null;S.hist={};send()}
+    if(d.t==='st'){
+      S.mate={nick:String(d.nick||'').slice(0,10),q:Number.isFinite(d.q)?Math.max(0,Math.floor(d.q)):0,pick:d.pick};
+      if(S.mate.q>S.q){S.q=S.mate.q;S.pick=null;send()}
+    }
+    render();
+  });
+  conn.on('close',()=>{if(conn!==S.conn)return;S.conn=null;S.mate=null;S.status=asHost?'hosting':'lost';render()});
+  conn.on('error',()=>{});
+}
+function host(tries){
+  if(typeof Peer!=='function'){S.status='offline';$('err').textContent='연결 도구를 불러오지 못했어요. 인터넷 연결을 확인하세요.';render();return}
+  S.code=newCode();
+  const p=new Peer(PREFIX+S.code,{config:ICE,debug:0});S.peer=p;
+  p.on('open',()=>{S.status=S.status==='joining'?'joining':'hosting';render()});
+  p.on('connection',c=>wire(c,true));
+  p.on('error',e=>{
+    if(e.type==='unavailable-id'&&tries<5){p.destroy();host(tries+1);return}
+    if(e.type==='peer-unavailable'){$('err').textContent='그 코드의 방이 없어요. 코드를 다시 확인하세요.';if(S.status==='joining')S.status='hosting';render();return}
+    if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'){S.status='offline';$('err').textContent='연결 서버에 닿지 못했어요. 새로고침해 보세요.';render()}
+  });
+  p.on('disconnected',()=>{try{p.reconnect()}catch(e){}});
+}
+function join(code){
+  code=code.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(code.length<4){$('err').textContent='코드 4자리를 입력하세요.';return}
+  if(code===S.code){$('err').textContent='내 방 코드예요. 친구의 코드를 입력하세요.';return}
+  $('err').textContent='';
+  lastCode=code;
+  const go=()=>{
+    S.status='joining';render();
+    const c=S.peer.connect(PREFIX+code,{reliable:true});wire(c,false);
+    const watch=()=>{const pc=c.peerConnection;if(!pc)return setTimeout(watch,300);
+      const show=()=>{if(S.status==='joining')$('err').textContent='상태: '+(ICEKO[pc.iceConnectionState]||pc.iceConnectionState)};
+      pc.addEventListener('iceconnectionstatechange',()=>{show();if(pc.iceConnectionState==='failed')fail()});show()};
+    watch();
+    clearTimeout(joinTimer);joinTimer=setTimeout(()=>{if(S.status==='joining')fail()},15000);
+    const fail=()=>{if(S.status!=='joining')return;clearTimeout(joinTimer);try{c.close()}catch(e){}S.status='hosting';
+      $('err').textContent='두 PC가 직접 연결되지 못했어요. 와이파이가 기기끼리 연결을 막는 경우가 많아요. 한 명이 휴대폰 핫스팟으로 바꾼 뒤 [다시 시도]를 눌러 보세요.';
+      $('retry').hidden=false;render()};
+  };
+  if(S.peer&&S.peer.open)go();else if(S.peer)S.peer.once('open',go);
+}
+$('joinf').addEventListener('submit',e=>{e.preventDefault();$('retry').hidden=true;join($('jcode').value)});
+$('retry').addEventListener('click',()=>{$('retry').hidden=true;if(lastCode)join(lastCode)});
+render();
+host(0);
+const h=location.hash.slice(1);
+if(/^[A-Za-z0-9]{4,6}$/.test(h))join(h);
+}
+</script>
+</body>
+</html>
